@@ -92,6 +92,21 @@ public partial class SettingsWindow : Window
 
     private void HotkeyBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        CaptureHotkeyFromEvent(sender, e);
+    }
+
+    private void HotkeyBox_PreviewKeyUp(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        // En Windows, la tecla Impr Pant (VK_SNAPSHOT) suele disparar solo KeyUp y no KeyDown
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key == Key.Snapshot)
+        {
+            CaptureHotkeyFromEvent(sender, e);
+        }
+    }
+
+    private void CaptureHotkeyFromEvent(object sender, System.Windows.Input.KeyEventArgs e)
+    {
         e.Handled = true;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
 

@@ -98,6 +98,17 @@ public partial class App : System.Windows.Application
         _trayService.OpenSettingsRequested += (_, _) => Dispatcher.BeginInvoke(OpenSettings);
         _trayService.ExitRequested += (_, _) => Dispatcher.BeginInvoke(() => Shutdown());
 
+        if (!_settings.RegionHotkeyMigratedToPrintScreen)
+        {
+            if (_settings.RegionHotkeyModifiers == 0x0002 && _settings.RegionHotkeyKey == 0x2C)
+            {
+                _settings.RegionHotkeyModifiers = 0; // Cambiar a solo Impr Pant
+            }
+            _settings.RegionHotkeyMigratedToPrintScreen = true;
+            _settingsService.Save(_settings);
+            _trayService.UpdateShortcutLabels(_settings);
+        }
+
         if (_settings.ReadAloudHotkeyKey == 0)
         {
             _settings.ReadAloudHotkeyModifiers = 0x0002 | 0x0004; // Ctrl + Shift

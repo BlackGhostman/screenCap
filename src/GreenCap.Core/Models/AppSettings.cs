@@ -48,8 +48,9 @@ public sealed class AppSettings
     // Atajos globales (Win32 Virtual-Key + Modifiers)
     // MOD_ALT=1, MOD_CONTROL=2, MOD_SHIFT=4, MOD_WIN=8
     // VK_SNAPSHOT = 0x2C (44)
-    public uint RegionHotkeyModifiers { get; set; } = 0x0002; // Ctrl
-    public uint RegionHotkeyKey { get; set; } = 0x2C;        // Impr Pant
+    public uint RegionHotkeyModifiers { get; set; } = 0; // Solo Impr Pant
+    public uint RegionHotkeyKey { get; set; } = 0x2C;    // Impr Pant
+    public bool RegionHotkeyMigratedToPrintScreen { get; set; }
 
     public uint ScrollHotkeyModifiers { get; set; } = 0x0002 | 0x0004; // Ctrl + Shift
     public uint ScrollHotkeyKey { get; set; } = 0x2C;                  // Impr Pant

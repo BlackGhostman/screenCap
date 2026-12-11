@@ -130,18 +130,18 @@
             <TabItem Header="Atajos Globales">
                 <StackPanel Margin="12">
                     <TextBlock Text="Atajos Globales de Teclado" FontWeight="Bold" FontSize="14" Foreground="#FF22C55E" Margin="0,0,0,8" />
-                    <TextBlock Text="Haz clic en un campo y presiona la combinación de teclas deseada (ej. Ctrl + Impr Pant)." Foreground="#FF94A3B8" TextWrapping="Wrap" Margin="0,0,0,12" />
+                    <TextBlock Text="Haz clic en un campo y presiona la tecla o combinación deseada (ej. Impr Pant)." Foreground="#FF94A3B8" TextWrapping="Wrap" Margin="0,0,0,12" />
 
                     <TextBlock Text="Capturar área seleccionada:" Foreground="#FF94A3B8" Margin="0,4,0,4" />
-                    <TextBox x:Name="RegionHotkeyBox" IsReadOnly="True" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Tag="Region" Margin="0,0,0,10" />
+                    <TextBox x:Name="RegionHotkeyBox" IsReadOnly="True" PreviewKeyDown="HotkeyBox_PreviewKeyDown" PreviewKeyUp="HotkeyBox_PreviewKeyUp" Tag="Region" Margin="0,0,0,10" />
 
                     <TextBlock Text="Captura con Scroll:" Foreground="#FF94A3B8" Margin="0,4,0,4" />
-                    <TextBox x:Name="ScrollHotkeyBox" IsReadOnly="True" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Tag="Scroll" Margin="0,0,0,10" />
+                    <TextBox x:Name="ScrollHotkeyBox" IsReadOnly="True" PreviewKeyDown="HotkeyBox_PreviewKeyDown" PreviewKeyUp="HotkeyBox_PreviewKeyUp" Tag="Scroll" Margin="0,0,0,10" />
 
                     <TextBlock Text="Capturar ventana:" Foreground="#FF94A3B8" Margin="0,4,0,4" />
-                    <TextBox x:Name="WindowHotkeyBox" IsReadOnly="True" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Tag="Window" Margin="0,0,0,10" />
+                    <TextBox x:Name="WindowHotkeyBox" IsReadOnly="True" PreviewKeyDown="HotkeyBox_PreviewKeyDown" PreviewKeyUp="HotkeyBox_PreviewKeyUp" Tag="Window" Margin="0,0,0,10" />
 
-                    <TextBlock Text="Nota: Usar Ctrl + Impr Pant evita conflictos con la herramienta Recortes de Windows 11." Foreground="#FF64748B" FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    <TextBlock Text="Nota: Si solo Impr Pant abre Recortes de Windows, desactiva 'Usar la tecla Impr Pant para abrir Recortes' en Configuración de Windows → Accesibilidad → Teclado." Foreground="#FF64748B" FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0" />
                 </StackPanel>
             </TabItem>
         </TabControl>
