@@ -51,13 +51,23 @@ public partial class EditorWindow : Window
     private AnnotationItem? _beforeEditSnapshot;
     private WpfRect _cropPreviewRect = WpfRect.Empty;
 
-    public EditorWindow(Bitmap initialBitmap, AppSettings settings, SettingsService settingsService, string? initialNotice = null)
+    public EditorWindow(
+        Bitmap initialBitmap,
+        AppSettings settings,
+        SettingsService settingsService,
+        string? initialNotice = null,
+        IEnumerable<AnnotationItem>? initialAnnotations = null)
     {
         InitializeComponent();
 
         _baseBitmap = new Bitmap(initialBitmap);
         _settings = settings;
         _settingsService = settingsService;
+
+        if (initialAnnotations != null)
+        {
+            _annotations = initialAnnotations.Select(a => a.Clone()).ToList();
+        }
 
         try
         {

@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Interop;
 using System.Windows.Media;
+using GreenCap.App.Editor;
 using GreenCap.App.Services;
 using GreenCap.App.Windows;
 using GreenCap.Core.Models;
@@ -174,6 +175,12 @@ public partial class App : System.Windows.Application
                 g.DrawImage(frozen, new Rectangle(0, 0, clipped.Width, clipped.Height), clipped, GraphicsUnit.Pixel);
             }
 
+            if (selection.Action != OverlayResultAction.ConfirmSelection)
+            {
+                await HandleLightshotActionAsync(captured, selection.Action, selection.Annotations);
+                return;
+            }
+
             HandlePostCapture(captured, subtitle: mode == OverlaySelectionMode.Window ? "Ventana" : "Área");
         }
         finally
@@ -330,9 +337,81 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void OpenEditor(Bitmap bitmap, string? notice = null)
+    private async Task HandleLightshotActionAsync(
+        Bitmap captured,
+        OverlayResultAction action,
+        List<AnnotationItem>? annotations)
     {
-        var editor = new EditorWindow(bitmap, _settings, _settingsService, notice);
+        bool hasAnnotations = annotations != null && annotations.Count > 0;
+
+        switch (action)
+        {
+            case OverlayResultAction.CopyToClipboard:
+                if (hasAnnotations)
+                {
+                    var flattened = AnnotationRenderer.RenderFlattened(captured, annotations!, addBorder: false, addDropShadow: false);
+                    ScreenCaptureService.CopyToClipboard(flattened);
+                }
+                else
+                {
+                    ScreenCaptureService.CopyToClipboard(captured);
+                }
+                Notify("Copiado al portapapeles", $"{captured.Width} × {captured.Height} px");
+                break;
+
+            case OverlayResultAction.SaveQuick:
+            {
+                var path = _settingsService.BuildDefaultFilePath(_settings);
+                if (hasAnnotations)
+                {
+                    var flattened = AnnotationRenderer.RenderFlattened(captured, annotations!, addBorder: false, addDropShadow: false);
+                    ScreenCaptureService.SaveBitmapSource(flattened, path, _settings.ImageFormat, _settings.JpegQuality);
+                }
+                else
+                {
+                    ScreenCaptureService.SaveBitmap(captured, path, _settings.ImageFormat, _settings.JpegQuality);
+                }
+                Notify("Captura guardada", Path.GetFileName(path));
+                break;
+            }
+
+            case OverlayResultAction.SaveAs:
+                if (hasAnnotations)
+                {
+                    var flattened = AnnotationRenderer.RenderFlattened(captured, annotations!, addBorder: false, addDropShadow: false);
+                    SaveAsBitmapSource(flattened);
+                }
+                else
+                {
+                    SaveAs(captured);
+                }
+                break;
+
+            case OverlayResultAction.ReadAloud:
+            {
+                try
+                {
+                    string text = await OcrSpeechService.RecognizeTextAsync(captured);
+                    var reader = new ReadAloudWindow(text);
+                    reader.Show();
+                    reader.Activate();
+                }
+                catch (Exception ex)
+                {
+                    _trayService.ShowBalloon("Error en lectura en voz alta", ex.Message, ToolTipIcon.Error, 3500);
+                }
+                break;
+            }
+
+            case OverlayResultAction.OpenEditor:
+                OpenEditor(captured, notice: null, initialAnnotations: annotations);
+                break;
+        }
+    }
+
+    private void OpenEditor(Bitmap bitmap, string? notice = null, IEnumerable<AnnotationItem>? initialAnnotations = null)
+    {
+        var editor = new EditorWindow(bitmap, _settings, _settingsService, notice, initialAnnotations);
         editor.Show();
         editor.Activate();
     }
@@ -365,6 +444,31 @@ public partial class App : System.Windows.Application
                 _ => SaveImageFormat.Png
             };
             ScreenCaptureService.SaveBitmap(bitmap, dlg.FileName, fmt, _settings.JpegQuality);
+            Notify("Captura guardada", Path.GetFileName(dlg.FileName));
+        }
+    }
+
+    private void SaveAsBitmapSource(System.Windows.Media.Imaging.BitmapSource source)
+    {
+        Directory.CreateDirectory(_settings.SaveDirectory);
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Guardar captura de screenCap",
+            InitialDirectory = _settings.SaveDirectory,
+            FileName = Path.GetFileName(_settingsService.BuildDefaultFilePath(_settings)),
+            Filter = "PNG (*.png)|*.png|JPEG (*.jpg)|*.jpg|BMP (*.bmp)|*.bmp"
+        };
+
+        if (dlg.ShowDialog() == true)
+        {
+            var ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
+            var fmt = ext switch
+            {
+                ".jpg" or ".jpeg" => SaveImageFormat.Jpg,
+                ".bmp" => SaveImageFormat.Bmp,
+                _ => SaveImageFormat.Png
+            };
+            ScreenCaptureService.SaveBitmapSource(source, dlg.FileName, fmt, _settings.JpegQuality);
             Notify("Captura guardada", Path.GetFileName(dlg.FileName));
         }
     }
