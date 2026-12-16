@@ -16,6 +16,7 @@ namespace GreenCap.App;
 public partial class App : System.Windows.Application
 {
     private Mutex? _singleInstanceMutex;
+    private bool _ownsMutex;
     private SettingsService _settingsService = null!;
     private StartupService _startupService = null!;
     private GlobalHotkeyService _hotkeyService = null!;
@@ -24,6 +25,7 @@ public partial class App : System.Windows.Application
 
     private bool _isCapturing;
     private bool _isHandlingUnhandledException;
+    private QuickPostCaptureWindow? _activeQuickWindow;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -67,6 +69,7 @@ public partial class App : System.Windows.Application
         };
 
         _singleInstanceMutex = new Mutex(true, @"Local\screenCap_SingleInstance_Mutex", out bool createdNew);
+        _ownsMutex = createdNew;
         if (!createdNew)
         {
             Shutdown();
@@ -117,7 +120,7 @@ public partial class App : System.Windows.Application
         }
 
         _hotkeyService = new GlobalHotkeyService();
-        _hotkeyService.HotkeyPressed += OnHotkeyPressed;
+        _hotkeyService.HotkeyPressed += (_, action) => Dispatcher.BeginInvoke(() => OnHotkeyPressed(action));
         var (rOk, sOk, wOk, raOk) = _hotkeyService.RegisterAll(_settings);
 
         bool silentBoot = e.Args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase));
@@ -134,7 +137,7 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private async void OnHotkeyPressed(object? sender, HotkeyAction action)
+    private async void OnHotkeyPressed(HotkeyAction action)
     {
         switch (action)
         {
@@ -153,10 +156,27 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private void CloseActiveQuickWindowIfAny()
+    {
+        if (_activeQuickWindow != null)
+        {
+            try
+            {
+                _activeQuickWindow.Close();
+            }
+            catch { }
+            _activeQuickWindow = null;
+        }
+    }
+
     private async Task StartRegionCaptureAsync(OverlaySelectionMode mode)
     {
         if (_isCapturing) return;
+        CloseActiveQuickWindowIfAny();
         _isCapturing = true;
+
+        Bitmap? captured = null;
+        OverlaySelectionResult? selection = null;
         try
         {
             await Task.Delay(80); // Dejar cerrar menú contextual de bandeja si se invocó desde ahí
@@ -164,7 +184,7 @@ public partial class App : System.Windows.Application
             using var frozen = ScreenCaptureService.CaptureVirtualScreen();
             var windows = ScreenCaptureService.EnumerateVisibleWindows();
 
-            var selection = await SelectionOverlayWindow.SelectRegionAsync(frozen, virtualBounds, mode, windows);
+            selection = await SelectionOverlayWindow.SelectRegionAsync(frozen, virtualBounds, mode, windows);
 
             if (!selection.Confirmed || selection.PhysicalRect.IsEmpty)
                 return;
@@ -180,12 +200,22 @@ public partial class App : System.Windows.Application
             var clipped = Rectangle.Intersect(new Rectangle(0, 0, frozen.Width, frozen.Height), relativeRect);
             if (clipped.Width < 2 || clipped.Height < 2) return;
 
-            using var captured = new Bitmap(clipped.Width, clipped.Height);
+            captured = new Bitmap(clipped.Width, clipped.Height);
             using (var g = Graphics.FromImage(captured))
             {
                 g.DrawImage(frozen, new Rectangle(0, 0, clipped.Width, clipped.Height), clipped, GraphicsUnit.Pixel);
             }
+        }
+        finally
+        {
+            // Liberar _isCapturing antes de diálogos post-captura para que Impr Pant nunca quede bloqueado
+            _isCapturing = false;
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false);
+        }
 
+        if (captured == null || selection == null) return;
+        using (captured)
+        {
             if (selection.Action != OverlayResultAction.ConfirmSelection)
             {
                 await HandleLightshotActionAsync(captured, selection.Action, selection.Annotations);
@@ -194,16 +224,15 @@ public partial class App : System.Windows.Application
 
             HandlePostCapture(captured, subtitle: mode == OverlaySelectionMode.Window ? "Ventana" : "Área");
         }
-        finally
-        {
-            _isCapturing = false;
-        }
     }
 
     private async Task StartScrollCaptureAsync()
     {
         if (_isCapturing) return;
+        CloseActiveQuickWindowIfAny();
         _isCapturing = true;
+
+        GreenCap.Core.Stitching.StitchResult? result = null;
         try
         {
             await Task.Delay(80);
@@ -216,15 +245,7 @@ public partial class App : System.Windows.Application
             if (!selection.Confirmed || selection.PhysicalRect.IsEmpty)
                 return;
 
-            using var result = await ScrollingCaptureService.CaptureAsync(selection.PhysicalRect, _settings);
-            if (result == null) return;
-
-            string subtitle = $"Scroll ({result.FrameCount} frames)";
-            if (result.StickyHeaderHeight > 0 || result.StickyFooterHeight > 0)
-                subtitle += " · Sticky limpio";
-
-            string? notice = result.Warnings.Count > 0 ? string.Join(" | ", result.Warnings) : null;
-            HandlePostCapture(result.Image, subtitle, notice);
+            result = await ScrollingCaptureService.CaptureAsync(selection.PhysicalRect, _settings);
         }
         catch (Exception ex)
         {
@@ -233,28 +254,49 @@ public partial class App : System.Windows.Application
         finally
         {
             _isCapturing = false;
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false);
+        }
+
+        if (result == null) return;
+        using (result)
+        {
+            string subtitle = $"Scroll ({result.FrameCount} frames)";
+            if (result.StickyHeaderHeight > 0 || result.StickyFooterHeight > 0)
+                subtitle += " · Sticky limpio";
+
+            string? notice = result.Warnings.Count > 0 ? string.Join(" | ", result.Warnings) : null;
+            HandlePostCapture(result.Image, subtitle, notice);
         }
     }
 
     private async Task CaptureFullScreenAsync()
     {
         if (_isCapturing) return;
+        CloseActiveQuickWindowIfAny();
         _isCapturing = true;
+
+        Bitmap? full = null;
         try
         {
             await Task.Delay(120);
-            using var full = ScreenCaptureService.CaptureVirtualScreen();
-            HandlePostCapture(full, subtitle: "Pantalla completa");
+            full = ScreenCaptureService.CaptureVirtualScreen();
         }
         finally
         {
             _isCapturing = false;
+        }
+
+        if (full == null) return;
+        using (full)
+        {
+            HandlePostCapture(full, subtitle: "Pantalla completa");
         }
     }
 
     private async Task StartReadAloudCaptureAsync()
     {
         if (_isCapturing) return;
+        CloseActiveQuickWindowIfAny();
         _isCapturing = true;
         try
         {
@@ -325,8 +367,18 @@ public partial class App : System.Windows.Application
                 break;
 
             default:
+                CloseActiveQuickWindowIfAny();
                 var quick = new QuickPostCaptureWindow(captured, subtitle);
-                quick.ShowDialog();
+                _activeQuickWindow = quick;
+                try
+                {
+                    quick.ShowDialog();
+                }
+                finally
+                {
+                    if (ReferenceEquals(_activeQuickWindow, quick))
+                        _activeQuickWindow = null;
+                }
                 switch (quick.Choice)
                 {
                     case QuickMenuChoice.OpenEditor:
@@ -534,9 +586,18 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        CloseActiveQuickWindowIfAny();
         _hotkeyService?.Dispose();
         _trayService?.Dispose();
-        _singleInstanceMutex?.ReleaseMutex();
+        if (_ownsMutex)
+        {
+            try
+            {
+                _singleInstanceMutex?.ReleaseMutex();
+            }
+            catch { }
+            _ownsMutex = false;
+        }
         _singleInstanceMutex?.Dispose();
         base.OnExit(e);
     }

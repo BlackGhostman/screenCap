@@ -652,6 +652,7 @@ public partial class SelectionOverlayWindow : Window
     private bool _isEditingInlineText;
     private WpfPoint _inlineTextRelPos;
     private EditorTool _inlineTextKind = EditorTool.Text;
+    private readonly Dictionary<(Guid Id, DrawingRect SrcRect), System.Windows.Media.Imaging.BitmapSource> _privacyPatchCache = new();
 
     public static Task<OverlaySelectionResult> SelectRegionAsync(
         Bitmap frozenScreen,
@@ -816,6 +817,12 @@ public partial class SelectionOverlayWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        BackgroundImage.Source = null;
+        MagnifierImage.Source = null;
+        InlineAnnotationsImage.Source = null;
+        ResizeHandlesCanvas.Children.Clear();
+        _privacyPatchCache.Clear();
+
         if (!_isClosingInternally)
         {
             _session.Cancel();
@@ -1528,17 +1535,23 @@ public partial class SelectionOverlayWindow : Window
         var clipped = DrawingRect.Intersect(new DrawingRect(0, 0, _frozenScreen.Width, _frozenScreen.Height), srcRect);
         if (clipped.Width < 2 || clipped.Height < 2) return;
 
-        using var patch = new Bitmap(clipped.Width, clipped.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using (var g = Graphics.FromImage(patch))
+        var cacheKey = (item.Id, clipped);
+        if (!_privacyPatchCache.TryGetValue(cacheKey, out var bmpSource))
         {
-            g.DrawImage(_frozenScreen, new DrawingRect(0, 0, clipped.Width, clipped.Height), clipped, GraphicsUnit.Pixel);
+            using var patch = new Bitmap(clipped.Width, clipped.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(patch))
+            {
+                g.DrawImage(_frozenScreen, new DrawingRect(0, 0, clipped.Width, clipped.Height), clipped, GraphicsUnit.Pixel);
+            }
+
+            using var filtered = item.Kind == EditorTool.Blur
+                ? PrivacyFilters.ApplyBoxBlur(patch, new DrawingRect(0, 0, patch.Width, patch.Height), item.BlurRadius, passes: 2)
+                : PrivacyFilters.ApplyPixelate(patch, new DrawingRect(0, 0, patch.Width, patch.Height), item.PixelBlockSize);
+
+            bmpSource = ScreenCaptureService.ToBitmapSource(filtered);
+            _privacyPatchCache[cacheKey] = bmpSource;
         }
 
-        using var filtered = item.Kind == EditorTool.Blur
-            ? PrivacyFilters.ApplyBoxBlur(patch, new DrawingRect(0, 0, patch.Width, patch.Height), item.BlurRadius, passes: 2)
-            : PrivacyFilters.ApplyPixelate(patch, new DrawingRect(0, 0, patch.Width, patch.Height), item.PixelBlockSize);
-
-        var bmpSource = ScreenCaptureService.ToBitmapSource(filtered);
         double drawX = clipped.Left - (selectionPhysical.Left - _virtualBounds.Left);
         double drawY = clipped.Top - (selectionPhysical.Top - _virtualBounds.Top);
         dc.DrawImage(bmpSource, new WpfRect(drawX, drawY, clipped.Width, clipped.Height));

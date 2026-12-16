@@ -15,7 +15,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyDescriptionAttribute(("Captura de pantalla ligera en bandeja del sistema con Scrolling Capture y editor " +
     "estilo Greenshot"))]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+0095b6a2db83d87214c9fc3ed82bf2a5b01315c9")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+38acb61a6f561629a50f59c7c58bb134acec115c")]
 [assembly: System.Reflection.AssemblyProductAttribute("screenCap")]
 [assembly: System.Reflection.AssemblyTitleAttribute("screenCap")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
