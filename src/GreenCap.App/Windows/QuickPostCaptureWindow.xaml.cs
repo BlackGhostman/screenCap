@@ -1,6 +1,8 @@
 using System.Drawing;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
+using GreenCap.App.Native;
 using GreenCap.App.Services;
 
 namespace GreenCap.App.Windows;
@@ -28,33 +30,45 @@ public partial class QuickPostCaptureWindow : Window
             : $"{captured.Width} × {captured.Height} px · {subtitle}";
 
         Loaded += OnLoaded;
+        Closed += (_, _) => PreviewImage.Source = null;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        // Posicionar cerca del cursor dentro del área de trabajo del monitor actual
-        var cursor = System.Windows.Forms.Cursor.Position;
-        var screen = System.Windows.Forms.Screen.FromPoint(cursor).WorkingArea;
+        // Posicionar en coordenadas físicas reales cerca del cursor (seguro en multimonitor con DPI mixto)
+        NativeMethods.GetCursorPos(out var cursor);
+        var workArea = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(cursor.X, cursor.Y)).WorkingArea;
 
+        var hwnd = new WindowInteropHelper(this).Handle;
         var source = PresentationSource.FromVisual(this);
         double dpiX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
         double dpiY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
 
-        double targetLeft = cursor.X / dpiX + 12;
-        double targetTop = cursor.Y / dpiY + 12;
+        int winW = Math.Max(200, (int)Math.Round(ActualWidth * dpiX));
+        int winH = Math.Max(200, (int)Math.Round(ActualHeight * dpiY));
 
-        double workRight = screen.Right / dpiX;
-        double workBottom = screen.Bottom / dpiY;
-        double workLeft = screen.Left / dpiX;
-        double workTop = screen.Top / dpiY;
+        int left = cursor.X + 12;
+        int top = cursor.Y + 12;
 
-        if (targetLeft + ActualWidth > workRight - 8)
-            targetLeft = workRight - ActualWidth - 8;
-        if (targetTop + ActualHeight > workBottom - 8)
-            targetTop = workBottom - ActualHeight - 8;
+        if (left + winW > workArea.Right - 8)
+            left = workArea.Right - winW - 8;
+        if (top + winH > workArea.Bottom - 8)
+            top = workArea.Bottom - winH - 8;
 
-        Left = Math.Max(workLeft + 8, targetLeft);
-        Top = Math.Max(workTop + 8, targetTop);
+        left = Math.Max(workArea.Left + 8, left);
+        top = Math.Max(workArea.Top + 8, top);
+
+        if (hwnd != IntPtr.Zero)
+        {
+            NativeMethods.SetWindowPos(
+                hwnd,
+                NativeMethods.HWND_TOPMOST,
+                left,
+                top,
+                winW,
+                winH,
+                NativeMethods.SWP_SHOWWINDOW);
+        }
 
         Activate();
         Focus();

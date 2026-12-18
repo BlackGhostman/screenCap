@@ -168,7 +168,7 @@ public static class AnnotationRenderer
         }
     }
 
-    private static void DrawSpotlights(DrawingContext dc, int imgW, int imgH, List<AnnotationItem> spotlights)
+    public static void DrawSpotlights(DrawingContext dc, int imgW, int imgH, List<AnnotationItem> spotlights)
     {
         Geometry overlay = new RectangleGeometry(new Rect(0, 0, imgW, imgH));
         foreach (var sp in spotlights)
@@ -206,7 +206,47 @@ public static class AnnotationRenderer
                 case EditorTool.Highlighter:
                 {
                     var hlColor = WpfColor.FromArgb(100, item.StrokeColor.R, item.StrokeColor.G, item.StrokeColor.B);
-                    dc.DrawRoundedRectangle(new SolidColorBrush(hlColor), null, item.Bounds, 3, 3);
+                    if (item.Points.Count > 1)
+                    {
+                        var hlPen = new WpfPen(new SolidColorBrush(hlColor), Math.Max(14, item.StrokeThickness * 4.5))
+                        {
+                            StartLineCap = PenLineCap.Round,
+                            EndLineCap = PenLineCap.Round,
+                            LineJoin = PenLineJoin.Round
+                        };
+                        dc.DrawGeometry(null, hlPen, BuildPolyline(item.Points));
+                    }
+                    else
+                    {
+                        dc.DrawRoundedRectangle(new SolidColorBrush(hlColor), null, item.Bounds, 3, 3);
+                    }
+                    break;
+                }
+
+                case EditorTool.Freehand:
+                {
+                    if (item.Points.Count > 1)
+                    {
+                        var geom = BuildPolyline(item.Points);
+                        if (item.HasShadow)
+                        {
+                            var shadowPen = new WpfPen(new SolidColorBrush(WpfColor.FromArgb(75, 0, 0, 0)), item.StrokeThickness)
+                            {
+                                StartLineCap = PenLineCap.Round,
+                                EndLineCap = PenLineCap.Round,
+                                LineJoin = PenLineJoin.Round
+                            };
+                            dc.PushTransform(new TranslateTransform(2, 2));
+                            dc.DrawGeometry(null, shadowPen, geom);
+                            dc.Pop();
+                        }
+                        dc.DrawGeometry(null, pen, geom);
+                    }
+                    else if (item.Points.Count == 1)
+                    {
+                        double r = Math.Max(1.5, item.StrokeThickness / 2.0);
+                        dc.DrawEllipse(strokeBrush, null, item.Points[0], r, r);
+                    }
                     break;
                 }
 
@@ -309,6 +349,22 @@ public static class AnnotationRenderer
         ctx.BeginFigure(a, true, true);
         ctx.LineTo(b, true, false);
         ctx.LineTo(c, true, false);
+        g.Freeze();
+        return g;
+    }
+
+    private static StreamGeometry BuildPolyline(IReadOnlyList<WpfPoint> points)
+    {
+        var g = new StreamGeometry();
+        using var ctx = g.Open();
+        if (points.Count > 0)
+        {
+            ctx.BeginFigure(points[0], false, false);
+            for (int i = 1; i < points.Count; i++)
+            {
+                ctx.LineTo(points[i], true, true);
+            }
+        }
         g.Freeze();
         return g;
     }

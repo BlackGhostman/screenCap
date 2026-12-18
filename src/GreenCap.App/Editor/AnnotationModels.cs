@@ -10,6 +10,7 @@ public enum EditorTool
 {
     Select,
     StepNumber,
+    Freehand,
     Arrow,
     Line,
     Rectangle,
@@ -45,11 +46,26 @@ public sealed class AnnotationItem
     public int StepNumber { get; set; } = 1;
     public int BlurRadius { get; set; } = 8;
     public int PixelBlockSize { get; set; } = 10;
+    public List<System.Windows.Point> Points { get; set; } = new();
 
     public Rect Bounds
     {
         get
         {
+            if (Points.Count > 0)
+            {
+                double minX = double.MaxValue, minY = double.MaxValue;
+                double maxX = double.MinValue, maxY = double.MinValue;
+                foreach (var p in Points)
+                {
+                    if (p.X < minX) minX = p.X;
+                    if (p.Y < minY) minY = p.Y;
+                    if (p.X > maxX) maxX = p.X;
+                    if (p.Y > maxY) maxY = p.Y;
+                }
+                return new Rect(minX, minY, Math.Max(1, maxX - minX), Math.Max(1, maxY - minY));
+            }
+
             double left = Math.Min(X1, X2);
             double top = Math.Min(Y1, Y2);
             double w = Math.Abs(X2 - X1);
@@ -78,7 +94,8 @@ public sealed class AnnotationItem
         Text = Text,
         StepNumber = StepNumber,
         BlurRadius = BlurRadius,
-        PixelBlockSize = PixelBlockSize
+        PixelBlockSize = PixelBlockSize,
+        Points = new List<System.Windows.Point>(Points)
     };
 
     public void CopyFrom(AnnotationItem other)
@@ -99,6 +116,7 @@ public sealed class AnnotationItem
         StepNumber = other.StepNumber;
         BlurRadius = other.BlurRadius;
         PixelBlockSize = other.PixelBlockSize;
+        Points = new List<System.Windows.Point>(other.Points);
     }
 
     public void Offset(double dx, double dy)
@@ -107,6 +125,10 @@ public sealed class AnnotationItem
         Y1 += dy;
         X2 += dx;
         Y2 += dy;
+        for (int i = 0; i < Points.Count; i++)
+        {
+            Points[i] = new System.Windows.Point(Points[i].X + dx, Points[i].Y + dy);
+        }
     }
 }
 
